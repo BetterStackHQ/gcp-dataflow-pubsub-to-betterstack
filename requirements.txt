@@ -1,2 +1,2 @@
-apache-beam[gcp]>=2.50.0
+apache-beam[gcp]==2.74.0
 requests>=2.31.0 

@@ -10,8 +10,19 @@ import time
 from typing import Dict, Any, List
 from datetime import timedelta
 
+REQUEST_TIMEOUT = (10, 30)
+MAX_RETRY_DELAY = 60
+
+
 class PubSubToBetterStack(beam.DoFn):
-    def __init__(self, source_token: str, ingesting_host: str, batch_size: int):
+    def __init__(
+        self,
+        source_token: str,
+        ingesting_host: str,
+        batch_size: int,
+        max_retries: int = 3,
+        initial_retry_delay: int = 1
+    ):
         self.source_token = source_token
         self.ingesting_url = ingesting_host if '://' in ingesting_host else f'https://{ingesting_host}'
         self.batch_size = batch_size
@@ -21,8 +32,8 @@ class PubSubToBetterStack(beam.DoFn):
             'Content-Encoding': 'gzip'
         }
         self.batch = []
-        self.max_retries = 3
-        self.initial_retry_delay = 1  # seconds
+        self.max_retries = max_retries
+        self.initial_retry_delay = max(0, min(initial_retry_delay, MAX_RETRY_DELAY))
 
     def process(self, element: bytes) -> None:
         try:
@@ -79,7 +90,8 @@ class PubSubToBetterStack(beam.DoFn):
                 response = requests.post(
                     self.ingesting_url,
                     headers=self.headers,
-                    data=compressed_data
+                    data=compressed_data,
+                    timeout=REQUEST_TIMEOUT
                 )
                 
                 if response.status_code == 202:
@@ -87,7 +99,7 @@ class PubSubToBetterStack(beam.DoFn):
                     self.batch = []
                     return
                 elif response.status_code == 429:  # Rate limit
-                    retry_after = int(response.headers.get('Retry-After', retry_delay))
+                    retry_after = max(0, min(int(response.headers.get('Retry-After', retry_delay)), MAX_RETRY_DELAY))
                     print(f"Rate limited. Retrying after {retry_after} seconds...")
                     time.sleep(retry_after)
                     retry_count += 1
@@ -100,7 +112,7 @@ class PubSubToBetterStack(beam.DoFn):
                 if retry_count < self.max_retries:
                     print(f"Attempt {retry_count} failed: {str(e)}. Retrying in {retry_delay} seconds...")
                     time.sleep(retry_delay)
-                    retry_delay *= 2  # Exponential backoff
+                    retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY)
                 else:
                     print(f"All retry attempts failed. Last error: {str(e)}")
                     return
@@ -166,7 +178,9 @@ def run(argv=None):
                 PubSubToBetterStack(
                     known_args.better_stack_source_token,
                     known_args.better_stack_ingesting_host,
-                    known_args.batch_size
+                    known_args.batch_size,
+                    known_args.max_retries,
+                    known_args.initial_retry_delay
                 )
             )
         )
