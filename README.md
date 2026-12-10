@@ -1,5 +1,10 @@
 # Google Cloud Pub/Sub to [Better Stack](https://betterstack.com/logs)
 
+> [!WARNING]
+> For new setups, use the [Better Stack GCP integration](https://github.com/BetterStackHQ/gcp) instead of this template.
+> It forwards logs with Vector on a Cloud Run worker pool, which costs much less than a Dataflow job that keeps at least one VM running for each source.
+> Running jobs keep working. When you switch, the integration's setup script drains them, so no logs are lost.
+
 [![Better Stack dashboard](https://raw.githubusercontent.com/BetterStackHQ/logs-client-serilog/main/dashboard.png)](https://betterstack.com/telemetry)
 
 [![ISC License](https://img.shields.io/badge/license-ISC-ff69b4.svg)](LICENSE.md)
